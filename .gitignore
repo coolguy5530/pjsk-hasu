@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+
+# Local env overrides (VITE_ASSET_BASE_URL)
+*.local
+
+.DS_Store
+.claude/worktrees/
