@@ -241,6 +241,8 @@ function finishPerformer(
           cloth.update(0);
           lastClothT = NaN;
         }
+        // the costume's own RotationConstraints (skirt groups turning with the thighs) still follow the pose
+        if (!clothOn) cloth.pose();
         return;
       }
       const dt = Number.isFinite(lastClothT) ? t - lastClothT : 0;
