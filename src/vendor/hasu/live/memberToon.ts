@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader de00712:src/live/memberToon.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/live/memberToon.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * The members' own toon shading in the Fes×LIVE viewer: the game's MELPOT/Toon/UberToonShader and
  * Character/ToonShader_CharacterEye programs (src/engine/gameToonMaterial.ts, the same ones the

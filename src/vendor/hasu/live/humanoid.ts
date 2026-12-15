@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader de00712:src/live/humanoid.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/live/humanoid.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Unity humanoid muscles -> bone rotations, in the browser.
  *
@@ -30,6 +30,8 @@ export interface AvatarJson {
   mass: Record<string, number>;
   /** Older files: the segment ends of the previous centre-of-mass rule (unused now, see MASS_POINT). */
   segments?: [string, string][];
+  /** Unity's m_ArmStretch: how softly the hand IK approaches full arm length (handIk.ts; PJSK avatars only). */
+  armStretch?: number;
   /** Helper bones carried by the motion packet, in packet order. */
   subBones?: { move: string[]; rotate: string[] };
 }
@@ -89,9 +91,9 @@ function matToQuat(c0: Vec3, c1: Vec3, c2: Vec3): Quat {
   return qnorm([(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]);
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
 export const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = (a: Vec3): Vec3 => scale(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
 
@@ -105,12 +107,15 @@ export interface Pose {
 /**
  * Where each human bone's mass sits for Unity's body position (HumanPose.bodyPosition, the centre of mass): a
  * weighted mix of joints (unity_assets.MASS_POINT; read off Unity 2022.3, exact to 0.0004 mm on three Avatars).
- * The hips a third of the way to the spine, the upper chest at the mean of itself, the neck and the shoulders,
+ * The hips a third of the way from the upper legs' midpoint to the spine (the game's Avatars have the upper legs level
+ * with the hips joint, where this is the hips-to-spine third read off them; the PJSK models' Unity-built Avatars have
+ * them 44 mm lower, and only the midpoint puts their hips where HumanPoseHandler does: 4.3 mm off otherwise), the upper
+ * chest at the mean of itself, the neck and the shoulders,
  * head, hands, feet and toes at their joint, other bones halfway to their child, and the left forearm halfway
  * between the left upper arm and the wrist (Unity's quirk; the right one is elbow-wrist).
  */
 const MASS_POINT: Record<string, Record<string, number>> = {
-  Hips: { Hips: 2 / 3, Spine: 1 / 3 }, Spine: { Spine: 0.5, Chest: 0.5 }, Chest: { Chest: 0.5, UpperChest: 0.5 },
+  Hips: { LeftUpperLeg: 1 / 3, RightUpperLeg: 1 / 3, Spine: 1 / 3 }, Spine: { Spine: 0.5, Chest: 0.5 }, Chest: { Chest: 0.5, UpperChest: 0.5 },
   UpperChest: { UpperChest: 0.25, Neck: 0.25, LeftShoulder: 0.25, RightShoulder: 0.25 },
   Neck: { Neck: 0.5, Head: 0.5 }, Head: { Head: 1 },
   ...Object.fromEntries(["Left", "Right"].flatMap((s) => [
@@ -141,6 +146,13 @@ export class HumanoidSolver {
   readonly hipsAncestors: ReadonlySet<number>;
   /** Per bone with mass: its weight and the joints (node, share) its mass point mixes. */
   private massBones: { m: number; ends: [number, number][] }[] = [];
+  /**
+   * The body frame at zero muscles, taken back to the hips' rest rotation: Unity measures the body rotation against
+   * it. Identity (within 0.001 deg) on the game's Avatars, so it changes nothing there; 3.17 deg on the PJSK models'
+   * Unity-built Avatars (export_pjsk_avatars.py), where it brings the hips to HumanPoseHandler's (0.32 deg worst over
+   * eight test poses, from 3.17).
+   */
+  private bodyRef: Quat = [0, 0, 0, 1];
 
   /** distributeTwist false: the muscles come from rotations whose twist is already placed (the 2023 SyncMotionData
    *  lives, index.json twistDistribution false: the game showed those rotations as they were). */
@@ -175,6 +187,8 @@ export class HumanoidSolver {
       const total = ends.reduce((a, [, w]) => a + w, 0);
       this.massBones.push({ m, ends: ends.length ? ends.map(([k, w]) => [av.bones[k], w / total]) : [[node, 1]] });
     }
+    const zero = this.solve(new Array(95).fill(0), [0, 0, 0], [0, 0, 0, 1]).localR[av.hips]; // conj(body frame at zero)
+    this.bodyRef = qnorm(qmul(av.nodes[av.hips].r, zero.map((v, i) => (i < 3 ? -v : v)) as Quat));
   }
 
   /** The roll angle (radians) a bone's twist muscle applies: ZYRoll's x term. */
@@ -250,7 +264,7 @@ export class HumanoidSolver {
     right = cross(up, fwd);
     const qb = matToQuat(right, up, fwd);
 
-    const hq = qmul(rootQ, qconj(qb));
+    const hq = qnorm(qmul(rootQ, qmul(this.bodyRef, qconj(qb))));
     localR[av.hips] = hq;
     return { localR, hipsT: sub(rootT, qrot(hq, com)) };
   }
@@ -258,6 +272,11 @@ export class HumanoidSolver {
 
   /** World positions (Unity space) of every human skeleton node for a solved pose. */
   globalPositions(pose: Pose): Vec3[] {
+    return this.globalTransforms(pose).gt;
+  }
+
+  /** World positions and rotations (Unity space) of every human skeleton node for a solved pose. */
+  globalTransforms(pose: Pose): { gt: Vec3[]; gr: Quat[] } {
     const av = this.av;
     const gt: Vec3[] = new Array(av.nodes.length);
     const gr: Quat[] = new Array(av.nodes.length);
@@ -278,6 +297,6 @@ export class HumanoidSolver {
         gr[i] = qmul(gr[nd.parent], lr);
       }
     }
-    return gt;
+    return { gt, gr };
   }
 }

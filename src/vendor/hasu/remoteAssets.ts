@@ -1,9 +1,9 @@
-// Vendored from hasu-web-reader de00712:src/remoteAssets.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/remoteAssets.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import { ASSET_VERSIONS } from "./assetVersions";
 
 /**
- * Optional remote asset hosting (the hasu-web-reader-assets GCS bucket / Cloud Run signer)
+ * Optional remote asset hosting (the hasu-archive-assets GCS bucket / Cloud Run signer)
  * and subpath-aware URL resolution (e.g. `/hasu-web-reader/` on GitHub Pages).
  */
 const BASE = String(import.meta.env.VITE_ASSET_BASE_URL ?? "").replace(/\/+$/, "");

@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader de00712:src/live/wardrobe.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/live/wardrobe.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * The choreo viewer's cast overrides: per performer slot, a costume to wear instead of the recorded
  * ones (any character's: the recorded muscles drive any avatar, which all share the humanoid bones
