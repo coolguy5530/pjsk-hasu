@@ -43,6 +43,9 @@ when they performed it: hasu-web-reader's `public/assets/live/<live>/index.json`
 title, then take each member's costume at the song's start. Example: "I Do Me!" (アイドゥーミー！) at
 `fes-20250629` → series 3027 for everyone.
 
+The token `pjsk` keeps that position's original PJSK dancer in the MV's own outfit (e.g. Killer with Rin kept:
+`324i3.324g4.324h3.324b6.pjsk`); an empty token leaves it empty.
+
 Easier alternative: pick the cast in the site's costume picker and copy the `cast=` part of the URL.
 
 ## 3. Render

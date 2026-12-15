@@ -2,10 +2,12 @@
  * Who dances where: names, the default cast for a song, and the cast in the URL.
  *
  * URL: ?mv=<musicId>&vocal=<assetbundle>&cast=<token>.<token>… one token per dance position in order, each a
- * costume code from hasu-web-reader's wardrobe.ts (3d_costume_3019104101 -> 319g1), empty = nobody there.
+ * costume code from hasu-web-reader's wardrobe.ts (3d_costume_3019104101 -> 319g1), `pjsk` = the MV's own PJSK
+ * dancer (pjskPerformer.ts), empty = nobody there.
  */
 import { costumeCode, costumeFromCode, type CatalogCostume, type CostumeCatalog } from "./vendor/hasu/live/wardrobe";
 import type { MvSong } from "./mv/format";
+import { PJSK_ORIGINAL } from "./mv/pjskPerformer";
 
 /** The Hasu members in hasu-web-reader's cast order (members with costumes only). */
 export const HASU_MEMBERS = [1031, 1032, 1033, 1021, 1022, 1023, 1041, 1042, 1043, 1051, 1052];
@@ -56,7 +58,7 @@ export function parseCast(param: string | null, song: MvSong): Map<number, strin
   const cast = new Map<number, string>();
   const positions = song.dancers.map((d) => d.position).sort((a, b) => a - b);
   param.split(".").forEach((token, i) => {
-    const c = token ? costumeFromCode(token) : null;
+    const c = token === PJSK_ORIGINAL ? PJSK_ORIGINAL : token ? costumeFromCode(token) : null;
     if (c && positions[i] !== undefined) cast.set(positions[i], c);
   });
   return cast;
@@ -64,6 +66,7 @@ export function parseCast(param: string | null, song: MvSong): Map<number, strin
 
 export function writeCast(cast: Map<number, string>, song: MvSong): string {
   const positions = song.dancers.map((d) => d.position).sort((a, b) => a - b);
-  return positions.map((p) => (cast.get(p) ? costumeCode(cast.get(p)!) : "")).join(".").replace(/\.+$/, "");
+  const token = (c: string | undefined) => (c === PJSK_ORIGINAL ? c : c ? costumeCode(c) : "");
+  return positions.map((p) => token(cast.get(p))).join(".").replace(/\.+$/, "");
 }
 

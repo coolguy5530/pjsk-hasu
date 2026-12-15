@@ -11,7 +11,8 @@ import { CostumePreview } from "../vendor/hasu/live/costumePreview";
 import { isTouch } from "../vendor/hasu/live/LiveStage";
 import { characterOf, type CatalogCostume, type CostumeCatalog } from "../vendor/hasu/live/wardrobe";
 import type { MvStage } from "../mv/MvStage";
-import { HASU_UNITS, costumeThumb, hasuColor, hasuFaceIcon } from "./data";
+import { PJSK_ORIGINAL } from "../mv/pjskPerformer";
+import { HASU_UNITS, costumeThumb, hasuColor, hasuFaceIcon, pjskCharIcon } from "./data";
 import { useI18n } from "./i18n";
 
 export function MemberIcon({ cid, size = 20, className = "" }: { cid: number; size?: number; className?: string }) {
@@ -50,14 +51,16 @@ function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, clo
 
 const MEMBERS = HASU_UNITS.flatMap((u) => u.members);
 
-export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: {
+export function CostumePicker({ title, pjskCharacter, worn, catalog, stage, onClose, onWear }: {
   /** "#2 · Kohane's part" */
   title: string;
+  /** the position's PJSK character (the Original tile) */
+  pjskCharacter: number;
   worn: string | null;
   catalog: CostumeCatalog;
   stage: MvStage;
   onClose: () => void;
-  /** null = nobody in this position */
+  /** null = nobody in this position, PJSK_ORIGINAL = the MV's own dancer */
   onWear: (costume: string | null) => void;
 }) {
   const i18n = useI18n();
@@ -66,7 +69,9 @@ export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: 
   const panelRef = useRef<HTMLDivElement>(null);
   useDismiss(true, panelRef, onClose);
   const [draft, setDraft] = useState<string | null>(worn);
-  const [member, setMember] = useState<number>(worn ? characterOf(worn) : MEMBERS[0]);
+  const [member, setMember] = useState<number>(worn && worn !== PJSK_ORIGINAL ? characterOf(worn) : MEMBERS[0]);
+  /** a member's costume (not nobody, not the original dancer) */
+  const costumeDraft = draft && draft !== PJSK_ORIGINAL ? draft : null;
   const [balloon, setBalloon] = useState<number | null>(null);
   useEffect(() => setBalloon(null), [member]);
   const tileRefs = useRef(new Map<number, HTMLButtonElement>());
@@ -95,7 +100,7 @@ export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: 
     return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
   }, [groups]);
 
-  const draftCostume = draft ? catalog.costumes.find((c) => c.id === draft) : null;
+  const draftCostume = costumeDraft ? catalog.costumes.find((c) => c.id === costumeDraft) : null;
   const card = "group relative flex flex-col overflow-hidden rounded-md text-left ring-1 transition";
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm">
@@ -108,7 +113,7 @@ export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: 
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <PreviewPane stage={stage} worn={draft} tint={draft ? hasuColor(characterOf(draft)) : undefined} />
+          <PreviewPane stage={stage} worn={costumeDraft} tint={costumeDraft ? hasuColor(characterOf(costumeDraft)) : undefined} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex gap-3 overflow-x-auto border-b border-slate-800 px-3 py-2 text-xs sm:flex-wrap sm:px-4">
               {HASU_UNITS.map((u) => (
@@ -143,6 +148,15 @@ export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: 
                   <UserX size={22} className="text-slate-500" />
                   <span className="text-sm font-medium">{t("nobody")}</span>
                   <span className="text-center text-[11px] text-slate-400">{t("leaveEmpty")}</span>
+                </button>
+                <button
+                  onClick={() => setDraft(PJSK_ORIGINAL)}
+                  onDoubleClick={() => wear(PJSK_ORIGINAL)}
+                  className={`${card} items-center justify-center gap-1 p-3 ${draft === PJSK_ORIGINAL ? "bg-amber-500/10 ring-2 ring-amber-400" : "bg-slate-900 ring-slate-800 hover:ring-slate-500"}`}
+                >
+                  <img src={pjskCharIcon(pjskCharacter)} alt="" className="h-8 w-8 rounded-full" />
+                  <span className="text-sm font-medium">{t("original")}</span>
+                  <span className="text-center text-[11px] text-slate-400">{t("originalHint")}</span>
                 </button>
                 {groups.map((group) => {
                   const series = group[0].seriesId;
@@ -235,7 +249,7 @@ export function CostumePicker({ title, worn, catalog, stage, onClose, onWear }: 
           <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-700 sm:flex-none">
             {draftCostume && <span className="bg-amber-500/20 py-1 pl-1 pr-2"><MemberIcon cid={draftCostume.characterId} size={18} /></span>}
             <span className="truncate px-2.5 py-1">
-              {draftCostume ? `${hasuName(draftCostume.characterId)} · ${costumeName(draftCostume, catalog).name}` : t("nobody")}
+              {draftCostume ? `${hasuName(draftCostume.characterId)} · ${costumeName(draftCostume, catalog).name}` : t(draft === PJSK_ORIGINAL ? "original" : "nobody")}
             </span>
           </div>
           <div className="hidden flex-1 sm:block" />

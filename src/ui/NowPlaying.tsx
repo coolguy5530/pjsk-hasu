@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ChevronRight, UserPlus } from "lucide-react";
 import type { MvSong } from "../mv/format";
 import type { MvStage } from "../mv/MvStage";
+import { PJSK_ORIGINAL } from "../mv/pjskPerformer";
 import type { CostumeCatalog } from "../vendor/hasu/live/wardrobe";
 import { characterOf } from "../vendor/hasu/live/wardrobe";
 import { CostumePicker, MemberIcon } from "./CostumePicker";
@@ -97,7 +98,8 @@ export function NowPlaying({ song, meta, metaFile, vocal, setVocal, cast, setSlo
         <div className="space-y-1.5">
           {dancers.map((d) => {
             const worn = cast.get(d.position) ?? null;
-            const member = worn ? characterOf(worn) : null;
+            const original = worn === PJSK_ORIGINAL;
+            const member = worn && !original ? characterOf(worn) : null;
             const c = worn ? catalog?.costumes.find((x) => x.id === worn) : null;
             const loading = slotState[d.position]?.startsWith("loading");
             const pu = unitOfCharacter(d.characterId);
@@ -127,6 +129,11 @@ export function NowPlaying({ song, meta, metaFile, vocal, setVocal, cast, setSlo
                       <div className="truncate text-[11px] text-slate-400">{catalog && i18n.costumeName(c, catalog).name}</div>
                     </div>
                   </>
+                ) : original ? (
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{pjskName(d.characterId)}</div>
+                    <div className="truncate text-[11px] text-slate-400">{t("originalHint")}</div>
+                  </div>
                 ) : (
                   <div className="flex flex-1 items-center gap-1.5 text-sm text-slate-500">
                     <UserPlus size={16} /> {t("nobody")}
@@ -144,6 +151,7 @@ export function NowPlaying({ song, meta, metaFile, vocal, setVocal, cast, setSlo
       {picking !== null && pickingDancer && catalog && stage && (
         <CostumePicker
           title={i18n.lang === "en" ? `Position ${picking} · ${pjskName(pickingDancer.characterId)}'s part` : `ポジション${picking}・${pjskName(pickingDancer.characterId)}のパート`}
+          pjskCharacter={pickingDancer.characterId}
           worn={cast.get(picking) ?? null}
           catalog={catalog}
           stage={stage}
