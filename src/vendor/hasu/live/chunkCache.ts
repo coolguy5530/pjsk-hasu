@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader bac8a45:src/live/chunkCache.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader de00712:src/live/chunkCache.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * The per-chunk loader behind the motion, lip and sub-bone stores: it keeps the chunks around the
  * playhead and drops far ones, and stays cheap while scrubbing. Before, every prefetch (each frame of
