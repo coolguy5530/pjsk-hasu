@@ -5,7 +5,7 @@
  * shown member's costumes, one tile per series with its hairstyles in a balloon. A click previews; Wear
  * (or a double-click) puts it on and closes.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2, Shirt, UserX, X } from "lucide-react";
 import { CostumePreview } from "../vendor/hasu/live/costumePreview";
 import { isTouch } from "../vendor/hasu/live/LiveStage";
@@ -51,11 +51,13 @@ function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, clo
 
 const MEMBERS = HASU_UNITS.flatMap((u) => u.members);
 
-export function CostumePicker({ title, pjskCharacter, worn, catalog, stage, onClose, onWear }: {
+export function CostumePicker({ title, pjskCharacter, original, worn, catalog, stage, onClose, onWear }: {
   /** "#2 · Kohane's part" */
   title: string;
   /** the position's PJSK character (the Original tile) */
   pjskCharacter: number;
+  /** whether the MV names parts for its own dancer here (the Original tile is offered) */
+  original: boolean;
   worn: string | null;
   catalog: CostumeCatalog;
   stage: MvStage;
@@ -113,7 +115,17 @@ export function CostumePicker({ title, pjskCharacter, worn, catalog, stage, onCl
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <PreviewPane stage={stage} worn={costumeDraft} tint={costumeDraft ? hasuColor(characterOf(costumeDraft)) : undefined} />
+          <PreviewPane
+            stage={stage}
+            worn={costumeDraft}
+            tint={costumeDraft ? hasuColor(characterOf(costumeDraft)) : undefined}
+            cover={draft === PJSK_ORIGINAL ? (
+              <>
+                <img src={pjskCharIcon(pjskCharacter)} alt="" className="h-16 w-16 rounded-full" />
+                <span className="text-sm text-slate-300">{t("originalHint")}</span>
+              </>
+            ) : null}
+          />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex gap-3 overflow-x-auto border-b border-slate-800 px-3 py-2 text-xs sm:flex-wrap sm:px-4">
               {HASU_UNITS.map((u) => (
@@ -149,15 +161,17 @@ export function CostumePicker({ title, pjskCharacter, worn, catalog, stage, onCl
                   <span className="text-sm font-medium">{t("nobody")}</span>
                   <span className="text-center text-[11px] text-slate-400">{t("leaveEmpty")}</span>
                 </button>
-                <button
-                  onClick={() => setDraft(PJSK_ORIGINAL)}
-                  onDoubleClick={() => wear(PJSK_ORIGINAL)}
-                  className={`${card} items-center justify-center gap-1 p-3 ${draft === PJSK_ORIGINAL ? "bg-amber-500/10 ring-2 ring-amber-400" : "bg-slate-900 ring-slate-800 hover:ring-slate-500"}`}
-                >
-                  <img src={pjskCharIcon(pjskCharacter)} alt="" className="h-8 w-8 rounded-full" />
-                  <span className="text-sm font-medium">{t("original")}</span>
-                  <span className="text-center text-[11px] text-slate-400">{t("originalHint")}</span>
-                </button>
+                {original && (
+                  <button
+                    onClick={() => setDraft(PJSK_ORIGINAL)}
+                    onDoubleClick={() => wear(PJSK_ORIGINAL)}
+                    className={`${card} items-center justify-center gap-1 p-3 ${draft === PJSK_ORIGINAL ? "bg-amber-500/10 ring-2 ring-amber-400" : "bg-slate-900 ring-slate-800 hover:ring-slate-500"}`}
+                  >
+                    <img src={pjskCharIcon(pjskCharacter)} alt="" className="h-8 w-8 rounded-full" />
+                    <span className="text-sm font-medium">{t("original")}</span>
+                    <span className="text-center text-[11px] text-slate-400">{t("originalHint")}</span>
+                  </button>
+                )}
                 {groups.map((group) => {
                   const series = group[0].seriesId;
                   const wearable = group.filter((c) => c.exported);
@@ -266,7 +280,7 @@ export function CostumePicker({ title, pjskCharacter, worn, catalog, stage, onCl
 }
 
 /** The preview: the picked costume in her signature pose, on a glow of her colour. Drag to turn, wheel to zoom. */
-function PreviewPane({ stage, worn, tint }: { stage: MvStage; worn: string | null; tint: string | undefined }) {
+function PreviewPane({ stage, worn, tint, cover }: { stage: MvStage; worn: string | null; tint: string | undefined; cover: ReactNode }) {
   const { t } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<CostumePreview | null>(null);
@@ -295,6 +309,8 @@ function PreviewPane({ stage, worn, tint }: { stage: MvStage; worn: string | nul
         </div>
       )}
       <div className="pointer-events-none absolute bottom-2 right-3 text-[10px] text-slate-500">{isTouch() ? t("swipeToTurn") : t("dragToTurn")}</div>
+      {/* something the preview can't show (the MV's own dancer): over the last costume */}
+      {cover && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950">{cover}</div>}
     </div>
   );
 }

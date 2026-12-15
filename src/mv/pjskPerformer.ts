@@ -16,11 +16,12 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createUtjSpringBones, type UtjSpringBones } from "../vendor/hasu/engine/castSwap/utjSpringBone";
 import { toonGlobals } from "../vendor/hasu/engine/gameToonMaterial";
 import type { BodyClip, FaceClip } from "./format";
 import type { ReferenceRig } from "./referenceRig";
-import { sampleSpan } from "./schedule";
+import { sampleFaceShapes } from "./faceTransfer";
 import type { CharacterLight } from "./stage/MvEnvironment";
 
 /** The cast token (and cast value) for "the original PJSK dancer". */
@@ -119,26 +120,44 @@ function unityEulerToQuat(e: Xyz = {}): THREE.Quaternion {
 }
 const unityVec = (v: Xyz = {}) => new THREE.Vector3(-(v.x ?? 0), v.y ?? 0, v.z ?? 0);
 
-/** Unity bone paths under a part's prefab root (loader.js buildPathMap). */
-function buildPathMap(gltf: { parser: { json: { nodes: { name?: string; children?: number[] }[] }; associations: Map<object, { nodes?: number }> }; scene: THREE.Object3D }, rootIndex: number) {
+/**
+ * Unity bone paths under a part's prefab root (loader.js buildPathMap), as child-index routes from the scene,
+ * so a clone of the scene (same hierarchy) resolves them too.
+ */
+function buildPathRoutes(gltf: { parser: { json: { nodes: { name?: string; children?: number[] }[] }; associations: Map<object, { nodes?: number }> }; scene: THREE.Object3D }, rootIndex: number) {
   const byIndex = new Map<number, THREE.Object3D>();
   gltf.scene.traverse((o) => {
     const a = gltf.parser.associations.get(o);
     if (a?.nodes !== undefined) byIndex.set(a.nodes, o);
   });
+  const route = (o: THREE.Object3D) => {
+    const r: number[] = [];
+    for (let n = o; n !== gltf.scene && n.parent; n = n.parent) r.unshift(n.parent.children.indexOf(n));
+    return r;
+  };
   const nodes = gltf.parser.json.nodes;
-  const map = new Map<string, THREE.Object3D>();
+  const map = new Map<string, number[]>();
   const walk = (idx: number, prefix: string) => {
     for (const c of nodes[idx]?.children ?? []) {
       const name = nodes[c]?.name;
       if (!name) continue;
       const path = prefix ? `${prefix}/${name}` : name;
       const o = byIndex.get(c);
-      if (o) map.set(path, o);
+      if (o) map.set(path, route(o));
       walk(c, path);
     }
   };
   walk(rootIndex, "");
+  return map;
+}
+
+function resolveRoutes(scene: THREE.Object3D, routes: Map<string, number[]>) {
+  const map = new Map<string, THREE.Object3D>();
+  for (const [path, r] of routes) {
+    let n: THREE.Object3D | undefined = scene;
+    for (const i of r) n = n?.children[i];
+    if (n) map.set(path, n);
+  }
   return map;
 }
 
@@ -566,7 +585,7 @@ function toonMaterial(p: MaterialParams, tex: Record<string, THREE.Texture>, g: 
 
 function eyeMaterial(p: MaterialParams, tex: Record<string, THREE.Texture>, g: Globals, highlight: boolean, tiling: Tiling | undefined) {
   const f = p.floats ?? {};
-  // character-eye-math.js eyeTileOffset
+  // character-eye-math.js eyeTileOffset as recovered (row by TileY; every tiling in the data is square: 2×2, 5×5)
   const tx = Math.trunc(tiling?.TileX ?? 0), ty = Math.trunc(tiling?.TileY ?? 0), s = Math.trunc(tiling?.Sample ?? 0);
   const offset = tx && ty ? new THREE.Vector2((s % tx) / tx, 1 - Math.trunc(s / ty) / ty) : new THREE.Vector2();
   const m = new THREE.ShaderMaterial({
@@ -855,74 +874,131 @@ function tagSprings(parts: { comp: Components; resolve: (p: string) => THREE.Obj
 
 const FACE_CHAIN = ["Position", "Hip", "Waist", "Spine", "Chest", "Neck", "Head"];
 
-async function loadPart(base: string) {
+/**
+ * A part as loaded, shared by every performer wearing it (a dancer and her inserts, as the game builds each
+ * CharacterModel from the same prefabs): the scene to clone, its bone paths, the material names of its meshes,
+ * its geometry and textures (freed with the last user).
+ */
+interface LoadedPart {
+  base: string;
+  sidecar: Sidecar;
+  scene: THREE.Object3D;
+  routes: Map<string, number[]>;
+  /** each mesh's glTF material name, by the mesh's route (the clones get new materials) */
+  materialNames: Map<string, string>;
+  geometries: Set<THREE.BufferGeometry>;
+  /** the sidecar's textures by file name (raw colour, gamma space like the stage) */
+  textures: Record<string, THREE.Texture>;
+  users: number;
+}
+const parts = new Map<string, Promise<LoadedPart>>();
+
+async function loadPart(base: string, kind: "body" | "face"): Promise<LoadedPart> {
   const [sidecar, gltf] = await Promise.all([json<Sidecar>(`${base}/model.json`), loader.loadAsync(`${base}/model.glb`)]);
-  return { base, sidecar, gltf };
+  const part = kind === "body" ? sidecar.parts.body : sidecar.parts.face ?? sidecar.parts.hair;
+  if (!part) throw new Error(`${base}: not a ${kind === "body" ? "body" : "face / hair"} part`);
+  const routes = buildPathRoutes(gltf as never, part.rootNode);
+  const materialNames = new Map<string, string>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const meshRoute = (o: THREE.Object3D) => {
+    const r: number[] = [];
+    for (let n = o; n !== gltf.scene && n.parent; n = n.parent) r.unshift(n.parent.children.indexOf(n));
+    return r.join("/");
+  };
+  gltf.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.Material;
+    materialNames.set(meshRoute(m), mat.name);
+    mat.dispose();
+    geometries.add(m.geometry);
+    // vertex colours exported 0–255 (loader.js assembleCharacter); only plain float data is rescaled
+    const col = m.geometry.getAttribute("color") as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+    if (col && !(col as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !col.normalized && col.array instanceof Float32Array) {
+      const arr = col.array;
+      let max = 0;
+      for (let i = 0; i < arr.length; i++) max = Math.max(max, arr[i]);
+      if (max > 1.001) {
+        for (let i = 0; i < arr.length; i++) arr[i] /= 255;
+        col.needsUpdate = true;
+      }
+    }
+  });
+  const textures: Record<string, THREE.Texture> = {};
+  await Promise.all(
+    Object.values(sidecar.textures ?? {}).map(async (e) => {
+      const tex = await texLoader.loadAsync(`${base}/textures/${e.file}`);
+      tex.flipY = false;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.NoColorSpace;
+      textures[e.file] = tex;
+    }),
+  );
+  return { base, sidecar, scene: gltf.scene, routes, materialNames, geometries, textures, users: 0 };
+}
+
+async function acquirePart(base: string, kind: "body" | "face"): Promise<LoadedPart> {
+  let p = parts.get(base);
+  if (!p) {
+    p = loadPart(base, kind);
+    p.catch(() => parts.delete(base));
+    parts.set(base, p);
+  }
+  const part = await p;
+  part.users++;
+  return part;
+}
+
+function releasePart(part: LoadedPart) {
+  if (--part.users > 0) return;
+  parts.delete(part.base);
+  for (const g of part.geometries) g.dispose();
+  for (const t of Object.values(part.textures)) t.dispose();
 }
 
 export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer> {
-  const [body, face] = await Promise.all([loadPart(a.bodyUrl), loadPart(a.faceUrl)]);
-  const bodyPart = body.sidecar.parts.body;
-  const facePart = face.sidecar.parts.face ?? face.sidecar.parts.hair;
-  if (!bodyPart) throw new Error(`${a.bodyUrl}: not a body part`);
-  if (!facePart) throw new Error(`${a.faceUrl}: not a face / hair part`);
+  const [body, face] = await Promise.all([acquirePart(a.bodyUrl, "body"), acquirePart(a.faceUrl, "face").catch((e) => e as Error)]);
+  if (face instanceof Error) {
+    releasePart(body);
+    throw face;
+  }
+  const bodyPart = body.sidecar.parts.body!;
+  const facePart = (face.sidecar.parts.face ?? face.sidecar.parts.hair)!;
   const skin = skinColors(a.faceUrl);
   const withSkin = (mats: Record<string, MaterialParams>) =>
     skin ? Object.fromEntries(Object.entries(mats).map(([k, m]) => [k, { ...m, colors: { ...m.colors, ...skin } }])) : mats;
-  const bodyMats = withSkin(bodyPart.materials);
-  const faceMats = withSkin(facePart.materials);
 
-  // the sidecars' textures (raw colour, gamma space like the stage)
-  const textures: Record<string, THREE.Texture> = {};
-  await Promise.all(
-    [body, face].flatMap((p) =>
-      Object.values(p.sidecar.textures ?? {}).map(async (e) => {
-        const tex = await texLoader.loadAsync(`${p.base}/textures/${e.file}`);
-        tex.flipY = false;
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.colorSpace = THREE.NoColorSpace;
-        textures[e.file] = tex;
-      }),
-    ),
-  );
-
-  // the assembly: the root carries her height (so the springs see it, see pose), the parts under it
+  // the assembly: the root carries her height (so the springs see it, see pose), clones of the parts under it
   const model = new THREE.Group();
   model.name = "pjsk-performer";
-  model.add(body.gltf.scene, face.gltf.scene);
-  const bodyPaths = buildPathMap(body.gltf as never, bodyPart.rootNode);
-  const facePaths = buildPathMap(face.gltf as never, facePart.rootNode);
+  const bodyScene = cloneSkinned(body.scene);
+  const faceScene = cloneSkinned(face.scene);
+  model.add(bodyScene, faceScene);
+  const bodyPaths = resolveRoutes(bodyScene, body.routes);
+  const facePaths = resolveRoutes(faceScene, face.routes);
 
   const g = createGlobals();
   const eyeDefaults = facePart.components?.eyes?.[0];
-  const geometries = new Set<THREE.BufferGeometry>();
   const morphMeshes: THREE.Mesh[] = [];
-  for (const [root, mats] of [[body.gltf.scene, bodyMats], [face.gltf.scene, faceMats]] as const) {
-    const meshes: THREE.Mesh[] = [];
-    root.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
-    for (const o of meshes) {
+  for (const [scene, part, mats] of [[bodyScene, body, withSkin(bodyPart.materials)], [faceScene, face, withSkin(facePart.materials)]] as const) {
+    const meshes: { mesh: THREE.Mesh; route: string }[] = [];
+    const walk = (o: THREE.Object3D, route: string) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push({ mesh: o as THREE.Mesh, route });
+      o.children.forEach((c, i) => walk(c, route ? `${route}/${i}` : `${i}`));
+    };
+    walk(scene, "");
+    for (const { mesh: o, route } of meshes) {
       o.frustumCulled = false;
-      geometries.add(o.geometry);
-      // vertex colours exported 0–255 (loader.js assembleCharacter)
-      const col = o.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
-      if (col && !o.geometry.userData.pjskColorFixed) {
-        o.geometry.userData.pjskColorFixed = true;
-        let max = 0;
-        for (let i = 0; i < col.array.length; i++) max = Math.max(max, col.array[i]);
-        if (max > 1.001) {
-          for (let i = 0; i < col.array.length; i++) (col.array as Float32Array)[i] /= 255;
-          col.needsUpdate = true;
-        }
-      }
       if (o.morphTargetDictionary) morphMeshes.push(o);
-      const src = o.material as THREE.Material;
-      const p = mats[src.name];
-      src.dispose();
+      const name = part.materialNames.get(route) ?? "";
+      const p = mats[name];
       if (!p) {
         o.material = new THREE.MeshBasicMaterial({ color: 0xff00ff });
-        console.warn(`[mv] PJSK part mesh ${o.name}: no material ${src.name}`);
+        console.warn(`[mv] PJSK part mesh ${o.name}: no material ${name}`);
         continue;
       }
+      // each part's materials take that part's textures (file names can repeat across parts)
+      const textures = part.textures;
       if (p.role === "eyeBase" || p.role === "eyeHighlight") {
         const hl = p.role === "eyeHighlight";
         o.material = eyeMaterial(p, textures, g, hl, hl ? eyeDefaults?.highlightTiling : eyeDefaults?.baseTiling);
@@ -979,6 +1055,7 @@ export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer>
   const springs: UtjSpringBones | null = createUtjSpringBones(model);
 
   const morphTargets = morphMeshes.flatMap((mesh) => Object.entries(mesh.morphTargetDictionary!).map(([shape, i]) => ({ mesh, shape, i })));
+  const shapes = new Map<string, number>();
   const headQ = new THREE.Quaternion();
   const headUp = new THREE.Vector3();
   const toLight = new THREE.Vector3();
@@ -1026,19 +1103,8 @@ export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer>
       }
     },
     face(clip, t) {
-      for (const { mesh, i } of morphTargets) mesh.morphTargetInfluences![i] = 0;
-      if (!clip) return;
-      for (const { mesh, shape, i } of morphTargets) {
-        const v = clip.shapes.get(shape);
-        if (!v) continue;
-        let w: number;
-        if (v.length === 1) w = v[0];
-        else {
-          const s = sampleSpan(v.length, t, clip.fps, clip.duration);
-          w = v[s.i] + (v[s.j] - v[s.i]) * s.w;
-        }
-        mesh.morphTargetInfluences![i] = Math.min(1, Math.max(0, w / 100));
-      }
+      sampleFaceShapes(clip, t, shapes);
+      for (const { mesh, shape, i } of morphTargets) mesh.morphTargetInfluences![i] = Math.min(1, Math.max(0, shapes.get(shape) ?? 0));
     },
     afterPose(t, springsOn = true) {
       extraBones();
@@ -1054,7 +1120,13 @@ export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer>
         else springs.reset();
         if (t !== undefined) lastT = t;
       }
-      // the face SDF's light values (loader.js updateHeadDot)
+    },
+    setLight(l) {
+      // the members' toon light direction (toward the light), as the stage sets it
+      const mp = toonGlobals._MainLightPosition.value as THREE.Vector4;
+      toLight.set(mp.x, mp.y, mp.z);
+      if (toLight.lengthSq() > 1e-10) g.lightDir.value.copy(toLight.normalize());
+      // the face SDF's light values (loader.js updateHeadDot), from this frame's light and the posed head
       if (head) {
         head.getWorldQuaternion(headQ);
         headUp.set(0, 1, 0).applyQuaternion(headQ);
@@ -1070,12 +1142,6 @@ export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer>
           0,
         );
       }
-    },
-    setLight(l) {
-      // the members' toon light direction (toward the light), as the stage sets it
-      const mp = toonGlobals._MainLightPosition.value as THREE.Vector4;
-      toLight.set(mp.x, mp.y, mp.z);
-      if (toLight.lengthSq() > 1e-10) g.lightDir.value.copy(toLight.normalize());
       g.characterLighting.value = l ? 1 : 0;
       g.ambientColor.value.set(...(l?.ambient ?? ([0.5, 0.5, 0.5] as const)));
       g.ambientIntensity.value = l?.intensity ?? 1;
@@ -1112,8 +1178,9 @@ export async function loadPjskPerformer(a: PjskAssembly): Promise<PjskPerformer>
         if (m.isSkinnedMesh) skeletons.add(m.skeleton);
       });
       for (const s of skeletons) s.dispose();
-      for (const geo of geometries) geo.dispose();
-      for (const tex of Object.values(textures)) tex.dispose();
+      // the shared geometry and textures go with the parts' last user
+      releasePart(body);
+      releasePart(face);
     },
   };
 }

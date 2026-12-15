@@ -133,6 +133,8 @@ export default function App() {
     const next = new Map(cast);
     if (costume) next.set(position, costume);
     else next.delete(position);
+    // a male position between a member and the MV's own dancer takes other clips: load the song again
+    if (stage?.needsReload(position, costume)) return pick(song, catalog, vocal, next);
     setCast(next);
     setQuery({ cast: writeCast(next, song) || null });
     void stage?.setCostume(position, costume);

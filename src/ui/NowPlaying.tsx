@@ -152,6 +152,7 @@ export function NowPlaying({ song, meta, metaFile, vocal, setVocal, cast, setSlo
         <CostumePicker
           title={i18n.lang === "en" ? `Position ${picking} · ${pjskName(pickingDancer.characterId)}'s part` : `ポジション${picking}・${pjskName(pickingDancer.characterId)}のパート`}
           pjskCharacter={pickingDancer.characterId}
+          original={stage.hasOriginal(picking)}
           worn={cast.get(picking) ?? null}
           catalog={catalog}
           stage={stage}

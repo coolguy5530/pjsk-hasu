@@ -72,6 +72,11 @@ interface Slot {
   ref: ReferenceRig | null;
   /** the parts the MV dresses its own dancer in (null: the roster names none) */
   assembly: PjskAssembly | null;
+  /**
+   * a male position's rig and clip variant, fixed at load: his own body and the male clips (true: cast PJSK_ORIGINAL
+   * at load) or a female body and clips for a member (false); null for a female position (the same either way)
+   */
+  ownRig: boolean | null;
   performer: HasuPerformer | null;
   /** the MV's own PJSK dancer (cast PJSK_ORIGINAL), in place of a member */
   pjsk: PjskPerformer | null;
@@ -362,6 +367,7 @@ export class MvStage implements LiveStage {
           face: variantFor(p?.face, gender) ?? [],
           bodyBase: bodyBase(roster, d.position),
           assembly: assemblyOf(roster),
+          ownRig: roster?.gender === "male" ? own(roster, d.position) : null,
           ref: null, performer: null, pjsk: null, transfer: null, faceDriver: null, costume: null, token: 0,
         };
       });
@@ -373,6 +379,8 @@ export class MvStage implements LiveStage {
         const n = Number(INSERT_BINDING.exec(r.binding)?.[1]);
         const parent = same.length > 1 && same.includes(mains[n]) ? mains[n] : same[0];
         if (!parent) continue;
+        // an insert dances like her parent: the male variant with the MV's own male dancer
+        const gender = own(r, parent.position) && r.gender === "male" ? "male" : "female";
         this.slots.push({
           position: INSERT_BASE + r.sourceIndex,
           formation: r.sourceIndex,
@@ -381,10 +389,11 @@ export class MvStage implements LiveStage {
           parent: parent.position,
           presence: presenceOf(r.sourceIndex),
           heightM: parent.heightM,
-          body: variantFor(r.body) ?? [],
-          face: variantFor(r.face) ?? [],
+          body: variantFor(r.body, gender) ?? [],
+          face: variantFor(r.face, gender) ?? [],
           bodyBase: bodyBase(r, parent.position),
           assembly: assemblyOf(r),
+          ownRig: r.gender === "male" ? own(r, parent.position) : null,
           ref: null, performer: null, pjsk: null, transfer: null, faceDriver: null, costume: null, token: 0,
         });
       }
@@ -601,6 +610,21 @@ export class MvStage implements LiveStage {
     for (const o of this.plainFloor) o.visible = !on;
     this.scene.background = new THREE.Color(on ? "#000000" : "#0d0f17");
     if (!on) useLiveLighting();
+  }
+
+  /**
+   * Whether dressing `position` in `costume` needs the song loaded again: a male position switching between a member
+   * (a female rig and clips) and the MV's own dancer (his rig, the male clips), whose clips weren't fetched.
+   */
+  needsReload(position: number, costume: string | null): boolean {
+    if (!costume) return false;
+    const own = costume === PJSK_ORIGINAL;
+    return this.slots.some((s) => (s.position === position || s.parent === position) && s.ownRig !== null && s.ownRig !== own);
+  }
+
+  /** Whether the MV names parts for the dancer at `position` (the picker's Original tile). */
+  hasOriginal(position: number): boolean {
+    return !!this.slots.find((s) => s.position === position)?.assembly;
   }
 
   /**
