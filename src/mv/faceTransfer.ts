@@ -48,6 +48,20 @@ function cueOf(w: (s: string) => number): Cue {
   return "normal";
 }
 
+/** A face clip's BS_* weights at clip time t, 0–1 (the clip's 0–100 over 100), into `out` (cleared first). */
+export function sampleFaceShapes(clip: FaceClip | null, t: number, out: Map<string, number>): Map<string, number> {
+  out.clear();
+  if (!clip) return out;
+  for (const [name, v] of clip.shapes) {
+    if (v.length === 1) out.set(name, v[0] / 100);
+    else {
+      const { i, j, w } = sampleSpan(v.length, t, clip.fps, clip.duration);
+      out.set(name, (v[i] + (v[j] - v[i]) * w) / 100);
+    }
+  }
+  return out;
+}
+
 export class FaceDriver {
   private slots = new Map<Cue, number>();
   private next = 0;
@@ -75,16 +89,7 @@ export class FaceDriver {
   /** Apply the face clip at clip time t (song time `songT` for the crossfade clock). */
   update(clip: FaceClip | null, t: number, songT: number) {
     const face: FaceRig | null = this.performer.face;
-    this.shapes.clear();
-    if (clip) {
-      for (const [name, v] of clip.shapes) {
-        if (v.length === 1) this.shapes.set(name, v[0] / 100);
-        else {
-          const { i, j, w } = sampleSpan(v.length, t, clip.fps, clip.duration);
-          this.shapes.set(name, (v[i] + (v[j] - v[i]) * w) / 100);
-        }
-      }
-    }
+    sampleFaceShapes(clip, t, this.shapes);
     const w = (s: string) => Math.min(1, Math.max(0, this.shapes.get(s) ?? 0));
 
     // a jump back (seek) or a long gap restarts the crossfade state

@@ -178,6 +178,16 @@ cut (0.5 m / 20° / 5° between frames) holds the earlier frame.
    10–90 m away while the main dancers sit out 2–59 s). An insert in her parent's costume is a clone of the parent's model (`clonePerformer`: own skeleton and
    materials, shared geometry and textures, freed with the last user), as the game makes one CharacterModel per
    CharacterInfo from the same prefab (CharacterNode.SetupAndBindCharacter → ModelUtility.CreateCharacterModel).
+10. The MV's own dancer (`pjskPerformer.ts`, cast token `pjsk`, the picker's Original tile): her character-content
+   `authoredAssembly` (Cleista's body + face parts: model.glb + model.json sidecar + WebP textures) drawn as
+   pjsk.cleista.cc's loader.js assembles a character: the reference rig's pose copied bone by bone (same body prefab),
+   the heel lift (OffsetValue onto PositionOffset), extra bones, constraints, the face chain copied from the body's,
+   the face clip's BS_* curves on her own blendshapes, Toon-v3 / Eye-Base / Eye-Highlight and the outline hull
+   (toon-material.js, outline.js; face SDF shadow by character-head-light-math.js), her springs on the vendored UTJ
+   SpringBone port (sidecar components as its node extras; her height on the assembly's root so the springs scale),
+   and the MV's character light as the program reads it natively. A male position cast `pjsk` at load keeps his own
+   body and the male clip variant. Not yet: accessory parts, recolour packs, eyelash ghosts, eye-light tracks, hair
+   shadow normal, fog.
 
 Loading (MvStage.load, `ui/LoadPanel.tsx`; after pjsk.cleista.cc's player): MV data (bytes counted through
 `MvSource.onBytes`), then the dancers, with the stage (post and effects with it) and props alongside, each model put on the GPU before it's

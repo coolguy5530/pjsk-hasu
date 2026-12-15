@@ -112,7 +112,8 @@ export interface CharacterContent {
     position: number | null;
     characterId: number;
     gender: string;
-    authoredAssembly?: { bodyUrl?: string };
+    /** the parts the MV dresses her in ("/export-3d/parts/body/22/9003/ladies_s", "/export-3d/parts/face/22/9003") */
+    authoredAssembly?: { bodyUrl?: string; faceUrl?: string; accessoryUrls?: string[]; recolorUrls?: string[] };
     sourceInfo?: { isHeelOffset?: number; defaultHeelOffset?: number };
     /** inserts: their schedules (mains' are in the timeline) */
     body?: Record<string, ScheduleEntry[]>;

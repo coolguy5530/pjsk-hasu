@@ -21,6 +21,7 @@ import { activeEntry, clipTimeOf, variantFor } from "./schedule";
 import { loadReferenceRig, type ReferenceRig } from "./referenceRig";
 import { createPoseTransfer, type PoseTransfer } from "./transfer";
 import { clonePerformer, loadHasuPerformer, type HasuPerformer } from "./hasuPerformer";
+import { loadPjskPerformer, PJSK_ORIGINAL, type PjskAssembly, type PjskPerformer } from "./pjskPerformer";
 import { FaceDriver } from "./faceTransfer";
 import { sampleMvCamera } from "./mvCamera";
 import { warmUp } from "./warmup";
@@ -69,7 +70,16 @@ interface Slot {
   face: ScheduleEntry[];
   bodyBase: string;
   ref: ReferenceRig | null;
+  /** the parts the MV dresses its own dancer in (null: the roster names none) */
+  assembly: PjskAssembly | null;
+  /**
+   * a male position's rig and clip variant, fixed at load: his own body and the male clips (true: cast PJSK_ORIGINAL
+   * at load) or a female body and clips for a member (false); null for a female position (the same either way)
+   */
+  ownRig: boolean | null;
   performer: HasuPerformer | null;
+  /** the MV's own PJSK dancer (cast PJSK_ORIGINAL), in place of a member */
+  pjsk: PjskPerformer | null;
   transfer: PoseTransfer | null;
   faceDriver: FaceDriver | null;
   /** the costume being loaded or shown */
@@ -247,8 +257,8 @@ export class MvStage implements LiveStage {
     const c = new THREE.Vector3();
     let n = 0;
     for (const s of this.slots) {
-      if (!s.performer?.model.visible) continue; // inserts off stage stay where their last clip put them
-      const hips = s.performer?.model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(`${s.performer.prefix}Hips`));
+      if (!this.modelOf(s)?.visible) continue; // inserts off stage stay where their last clip put them
+      const hips = s.pjsk ? s.pjsk.hips : s.performer?.model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(`${s.performer.prefix}Hips`));
       if (!hips) continue;
       c.add(hips.getWorldPosition(new THREE.Vector3()));
       n++;
@@ -328,11 +338,23 @@ export class MvStage implements LiveStage {
         const at = (p?: { x: number; y: number; z: number }) => new THREE.Vector3(-(p?.x ?? 0), p?.y ?? 0, p?.z ?? 0);
         return clips.length ? clips.map((c) => ({ start: c.start, end: c.start + c.duration, offset: at(c.characterPosition) })) : null;
       };
-      const bodyBase = (r?: { gender: string; authoredAssembly?: { bodyUrl?: string } }) =>
-        this.source.referenceBodyUrl((r?.gender === "female" ? r.authoredAssembly?.bodyUrl : undefined) ?? female ?? FALLBACK_BODY);
+      // a member dances a female body's clip; the MV's own dancer (cast at load) keeps hers, male ones included
+      type Roster = (typeof content.roster)[number];
+      const own = (r?: Roster, position?: number) => !!r && cast.get(position ?? -1) === PJSK_ORIGINAL;
+      const bodyBase = (r?: Roster, position?: number) =>
+        this.source.referenceBodyUrl((r?.gender === "female" || own(r, position) ? r?.authoredAssembly?.bodyUrl : undefined) ?? female ?? FALLBACK_BODY);
+      const assemblyOf = (r?: Roster): PjskAssembly | null =>
+        r?.authoredAssembly?.bodyUrl && r.authoredAssembly.faceUrl
+          ? {
+              bodyUrl: this.source.referenceBodyUrl(r.authoredAssembly.bodyUrl),
+              faceUrl: this.source.referenceBodyUrl(r.authoredAssembly.faceUrl),
+              heel: r.sourceInfo?.isHeelOffset === 1,
+            }
+          : null;
       this.slots = song.dancers.map((d, i) => {
         const p = timeline.positions.find((x) => x.position === d.position);
         const roster = content.roster.find((r) => !r.isInsert && r.position === d.position);
+        const gender = own(roster, d.position) && roster?.gender === "male" ? "male" : "female";
         return {
           position: d.position,
           formation: roster?.sourceIndex ?? i,
@@ -341,10 +363,12 @@ export class MvStage implements LiveStage {
           parent: null,
           presence: presenceOf(roster?.sourceIndex ?? i),
           heightM: d.heightM,
-          body: variantFor(p?.body) ?? [],
-          face: variantFor(p?.face) ?? [],
-          bodyBase: bodyBase(roster),
-          ref: null, performer: null, transfer: null, faceDriver: null, costume: null, token: 0,
+          body: variantFor(p?.body, gender) ?? [],
+          face: variantFor(p?.face, gender) ?? [],
+          bodyBase: bodyBase(roster, d.position),
+          assembly: assemblyOf(roster),
+          ownRig: roster?.gender === "male" ? own(roster, d.position) : null,
+          ref: null, performer: null, pjsk: null, transfer: null, faceDriver: null, costume: null, token: 0,
         };
       });
       // inserts: copies of a main dancer (same character; Character<n>_insert names which main when two match)
@@ -355,6 +379,8 @@ export class MvStage implements LiveStage {
         const n = Number(INSERT_BINDING.exec(r.binding)?.[1]);
         const parent = same.length > 1 && same.includes(mains[n]) ? mains[n] : same[0];
         if (!parent) continue;
+        // an insert dances like her parent: the male variant with the MV's own male dancer
+        const gender = own(r, parent.position) && r.gender === "male" ? "male" : "female";
         this.slots.push({
           position: INSERT_BASE + r.sourceIndex,
           formation: r.sourceIndex,
@@ -363,10 +389,12 @@ export class MvStage implements LiveStage {
           parent: parent.position,
           presence: presenceOf(r.sourceIndex),
           heightM: parent.heightM,
-          body: variantFor(r.body) ?? [],
-          face: variantFor(r.face) ?? [],
-          bodyBase: bodyBase(r),
-          ref: null, performer: null, transfer: null, faceDriver: null, costume: null, token: 0,
+          body: variantFor(r.body, gender) ?? [],
+          face: variantFor(r.face, gender) ?? [],
+          bodyBase: bodyBase(r, parent.position),
+          assembly: assemblyOf(r),
+          ownRig: r.gender === "male" ? own(r, parent.position) : null,
+          ref: null, performer: null, pjsk: null, transfer: null, faceDriver: null, costume: null, token: 0,
         });
       }
 
@@ -585,6 +613,21 @@ export class MvStage implements LiveStage {
   }
 
   /**
+   * Whether dressing `position` in `costume` needs the song loaded again: a male position switching between a member
+   * (a female rig and clips) and the MV's own dancer (his rig, the male clips), whose clips weren't fetched.
+   */
+  needsReload(position: number, costume: string | null): boolean {
+    if (!costume) return false;
+    const own = costume === PJSK_ORIGINAL;
+    return this.slots.some((s) => (s.position === position || s.parent === position) && s.ownRig !== null && s.ownRig !== own);
+  }
+
+  /** Whether the MV names parts for the dancer at `position` (the picker's Original tile). */
+  hasOriginal(position: number): boolean {
+    return !!this.slots.find((s) => s.position === position)?.assembly;
+  }
+
+  /**
    * Dress a position in a costume (null = empty). The new costume is loaded and put on the GPU while the old one
    * keeps dancing (pjsk.cleista.cc's swap hold), then they swap. Resolves when it's on (or failed / replaced).
    */
@@ -621,6 +664,7 @@ export class MvStage implements LiveStage {
       return;
     }
     if (s.parent === null) this.onSlotChange(position, "loading");
+    if (costume === PJSK_ORIGINAL) return this.dressOriginal(s, token, onProgress);
     try {
       const performer = await this.loadFor(s, costume);
       onProgress?.();
@@ -656,7 +700,42 @@ export class MvStage implements LiveStage {
     }
   }
 
+  /** The MV's own dancer in her authored parts (pjskPerformer.ts), posed straight from her reference rig. */
+  private async dressOriginal(s: Slot, token: number, onProgress?: () => void) {
+    try {
+      if (!s.assembly) throw new Error("the MV names no parts for this dancer");
+      const pjsk = await loadPjskPerformer(s.assembly);
+      onProgress?.();
+      if (token !== s.token || this.disposed || !s.ref) {
+        pjsk.dispose();
+        return;
+      }
+      await this.warm(pjsk.model, () => token !== s.token, onProgress);
+      if (token !== s.token || this.disposed) {
+        pjsk.dispose();
+        return;
+      }
+      this.dropPerformer(s);
+      s.pjsk = pjsk;
+      this.scene.add(pjsk.model);
+      if (s.parent === null) this.onSlotChange(s.position, "ready");
+    } catch (e) {
+      if (token !== s.token) return;
+      console.warn(`[mv] PJSK dancer ${s.position}:`, e);
+      if (s.parent === null) this.onSlotChange(s.position, "error", String(e));
+    }
+  }
+
+  /** whoever dances a slot: her model (a member's or the MV's own dancer's) */
+  private modelOf(s: Slot): THREE.Object3D | null {
+    return s.performer?.model ?? s.pjsk?.model ?? null;
+  }
+
   private dropPerformer(s: Slot) {
+    if (s.pjsk) {
+      s.pjsk.dispose();
+      s.pjsk = null;
+    }
     if (!s.performer) return;
     this.scene.remove(s.performer.model);
     s.performer.dispose();
@@ -702,7 +781,7 @@ export class MvStage implements LiveStage {
       const s = character[2]
         ? this.slots.find((x) => x.parent !== null && x.binding === `Character${character[1]}_insert`)
         : this.slots.find((x) => x.parent === null && x.formation === Number(character[1]));
-      if (!s?.ref || !s.performer?.model.visible) return null;
+      if (!s?.ref || !(s.performer ?? s.pjsk)?.model.visible) return null;
       return name ? s.ref.root.getObjectByName(name) ?? null : s.ref.root;
     }
     const env = this.env;
@@ -739,16 +818,30 @@ export class MvStage implements LiveStage {
     if (this.lent) return;
     const t = this.time;
     for (const s of this.slots) {
-      if (!s.performer || !s.ref || !s.transfer) continue;
+      const model = this.modelOf(s);
+      if (!model || !s.ref || (s.performer && !s.transfer)) continue;
       // on stage while one of her override clips plays (inserts without any: while one of their clips has a say)
       const clip = s.presence?.find((c) => t >= c.start && t < c.end);
       const be = s.presence && !clip ? null : s.parent === null ? activeEntry(s.body, t) : this.insertEntry(s.body, t);
-      s.performer.model.visible = !!be;
+      model.visible = !!be;
       if (!be) {
-        s.performer.afterPose(undefined, false);
+        s.performer?.afterPose(undefined, false);
         continue;
       }
       const bc = this.bodyClips.get(be.clip);
+      const fe = activeEntry(s.face, t);
+      const fc = fe ? this.faceClips.get(fe.clip) : undefined;
+      if (s.pjsk) {
+        // the MV's own dancer: the rig's pose as it is (same body prefab), her own blendshapes
+        if (bc) {
+          s.ref.root.position.copy(clip?.offset ?? ORIGIN);
+          s.ref.pose(bc, clipTimeOf(be, bc.duration, t), s.heightM);
+          s.pjsk.pose(s.ref, bc, s.heightM);
+        }
+        s.pjsk.face(fc ?? null, fe && fc ? clipTimeOf(fe, fc.duration, t) : 0);
+        continue;
+      }
+      if (!s.performer || !s.transfer) continue;
       if (bc) {
         // the override clip's characterPosition: the rig's root (the transfer works in its rest space, so her hips
         // and anything bound to her bones follow)
@@ -756,8 +849,6 @@ export class MvStage implements LiveStage {
         s.ref.pose(bc, clipTimeOf(be, bc.duration, t), s.heightM);
         s.transfer.update();
       }
-      const fe = activeEntry(s.face, t);
-      const fc = fe ? this.faceClips.get(fe.clip) : undefined;
       s.faceDriver?.update(fc ?? null, fe && fc ? clipTimeOf(fe, fc.duration, t) : 0, t);
       s.performer.model.updateMatrixWorld(true);
     }
@@ -766,13 +857,15 @@ export class MvStage implements LiveStage {
       // props at the size they were authored for (the PJSK dancer's height), so they line up with the reference
       // rig; the held parts then move onto the member's hands (contact + arm IK), before sub-bones & cloth step
       // so helper twist bones follow the IK'd arm and ties/skirts collide with held guitars.
-      for (const s of this.slots) this.items.setHeight(s.formation, s.performer?.model.visible && s.transfer ? s.heightM : 0);
+      // (the MV's own dancer has no contact: her props stay where the MV put them)
+      for (const s of this.slots) this.items.setHeight(s.formation, (s.performer?.model.visible && s.transfer) || s.pjsk?.model.visible ? s.heightM : 0);
       itemColliders = this.items.update(t, (formation) => {
         const s = this.slots.find((x) => x.formation === formation);
         return s?.transfer && s.performer ? s.transfer.contact : null;
       });
     }
     for (const s of this.slots) {
+      if (s.pjsk?.model.visible) s.pjsk.afterPose(t, this.cloth);
       if (!s.performer || !s.performer.model.visible) continue;
       s.performer.afterPose(t, this.cloth, itemColliders?.get(s.formation));
     }
@@ -789,8 +882,10 @@ export class MvStage implements LiveStage {
     }
     // each member under her character light (neutral without the MV's stage)
     for (const s of this.slots) {
-      if (!s.performer) continue;
-      s.performer.setLight(env ? env.characterLight(s.lightIndex, t, s.parent !== null) : null);
+      const performer = s.performer ?? s.pjsk;
+      if (!performer) continue;
+      performer.setLight(env ? env.characterLight(s.lightIndex, t, s.parent !== null) : null);
+      s.pjsk?.setFov(this.camera.fov);
     }
     if (this.effects) {
       this.effects.root.visible = this.showStage;

@@ -36,6 +36,8 @@ const STRINGS = {
   performers: { ja: "出演メンバー", en: "Performers" },
   nobody: { ja: "なし", en: "Nobody" },
   leaveEmpty: { ja: "このポジションを空ける", en: "Leave this position empty" },
+  original: { ja: "オリジナル", en: "Original" },
+  originalHint: { ja: "MVのプロセカキャラ", en: "The MV's own PJSK dancer" },
   search: { ja: "曲名・読み・作者で検索", en: "Title, reading, composer…" },
   all: { ja: "すべて", en: "All" },
   other: { ja: "その他", en: "Other" },
