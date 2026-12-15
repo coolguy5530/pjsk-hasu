@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 9ffde76:src/live/humanoid.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/live/humanoid.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Unity humanoid muscles -> bone rotations, in the browser.
  *

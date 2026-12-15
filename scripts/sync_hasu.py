@@ -102,6 +102,14 @@ def main() -> None:
         dest.write_text(f"// Vendored from hasu-web-reader {commit}:{path} by scripts/sync_hasu.py; don't edit here.\n{src}")
         print(f"  {path}")
 
+    # files the entries no longer reach (moved or dropped upstream) go, so no stale copy stays importable
+    keep = {OUT / Path(p).relative_to("src") for p in files} | {OUT / Path(p).relative_to("src") for p in SHIMS}
+    keep |= {OUT / "assetVersions.ts", OUT / "SOURCE"}
+    for f in sorted(OUT.rglob("*")):
+        if f.is_file() and f not in keep:
+            f.unlink()
+            print(f"  removed {f.relative_to(ROOT)}")
+
     versions = show(args.repo, args.ref, "src/assetVersions.ts") or ""
     lines = [ln for ln in versions.splitlines() if not re.match(r'\s*"', ln) or any(f'"{p}' in ln for p in VERSION_PREFIXES)]
     (OUT / "assetVersions.ts").write_text(

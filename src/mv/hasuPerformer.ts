@@ -22,7 +22,7 @@ import type { AvatarJson } from "../vendor/hasu/live/humanoid";
 import { createFaceBonesCopier, type FaceBonePairs } from "../vendor/hasu/engine/faceBonesCopier";
 import { createSubBoneController } from "../vendor/hasu/engine/subBoneController";
 import {
-  createCostumeCloth, tagGltfOrigNames,
+  createCostumeCloth, fetchCostumeClothJson, tagGltfOrigNames,
   type CostumeCloth, type CostumeClothJson, type ExternalCapsuleCollider,
 } from "../vendor/hasu/engine/cloth";
 import { bindObjectSpace, objectSpaceOf, toonGlobals } from "../vendor/hasu/engine/gameToonMaterial";
@@ -364,10 +364,17 @@ export function clonePerformer(src: HasuPerformer): HasuPerformer {
 
 export async function loadHasuPerformer(costume: string): Promise<HasuPerformer> {
   const dir = `/assets/live/costume/${costume}`;
+  // the cloth: null when the costume has none (404); any other failure is tried once more, then she dances without
+  const clothUrl = assetUrl(`/assets/live/cloth/${costume}_cloth.json`);
   const [avatar, faceJson, clothJson] = await Promise.all([
     json<AvatarJson>(assetUrl(`${dir}/${costume}_avatar.json`)),
     json<FaceJson>(assetUrl(`/assets/live/face/${costume}_face.json`)).catch(() => null),
-    json<CostumeClothJson>(assetUrl(`/assets/live/cloth/${costume}_cloth.json`)).catch(() => null),
+    fetchCostumeClothJson(clothUrl)
+      .catch(() => fetchCostumeClothJson(clothUrl))
+      .catch((e): CostumeClothJson | null => {
+        console.warn(`[mv] ${costume}: cloth not loaded:`, e);
+        return null;
+      }),
   ]);
   const urls = [...(astcSupported() ? [`${dir}/${costume}_astc.glb`] : []), `${dir}/${costume}.glb`];
   let gltf = null;

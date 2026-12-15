@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 9ffde76:src/engine/astcSupport.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/engine/astcSupport.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * ASTC costumes for the story reader: `<id>_astc.glb` (scripts/export_astc.py) carries the game's own
  * ASTC 6x6 textures as raw-format KTX2, ~15-25 MB of GPU memory per costume against 100-200 MB for the

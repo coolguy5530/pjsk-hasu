@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 9ffde76:src/engine/subBoneController.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/engine/subBoneController.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import { SUB_BONE_DEFINITIONS, type SubBoneDefinition } from "./subBoneDefinitions";
 

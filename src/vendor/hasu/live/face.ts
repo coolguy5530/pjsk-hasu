@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 9ffde76:src/live/face.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/live/face.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Faces for the Fes×LIVE viewer: expression crossfades and lip sync from the recording, plus the
  * client-side auto blink the game adds itself (Inspix AutoBlink: 0.1 s close, 0.1 s open).

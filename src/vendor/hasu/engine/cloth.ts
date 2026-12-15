@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 9ffde76:src/engine/cloth.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/engine/cloth.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Costume secondary physics for Link! Like! Love Live! models (hair, ribbons, neckties, collars,
  * accessories, and both bone-driven and vertex-mesh skirts).
@@ -1139,7 +1139,8 @@ class PbdParticleSystem {
     const stepRotQ = _qD.copy(cOldRot).invert().premultiply(this.centerRotNow);
     const localMove = 1 - Math.max(0, Math.min(1, cfg.inertia.local));
     const angularVel = (2 * Math.acos(Math.min(1, Math.abs(stepRotQ.w)))) / dt;
-    const axis = _vF.set(stepRotQ.x, stepRotQ.y, stepRotQ.z);
+    // its own vector: solveBending uses the shared scratch ones before the centrifugal push reads it
+    const axis = this.stepAxis.set(stepRotQ.x, stepRotQ.y, stepRotQ.z);
     if (axis.lengthSq() > 1e-12) axis.normalize(); else axis.set(0, 0, 0);
     const depthInertia = Math.max(0, Math.min(1, cfg.inertia.depth));
 
@@ -1198,6 +1199,8 @@ class PbdParticleSystem {
     this.solveCollisions(scale);
     this.solveDistance(scale);
     this.solveMotion(scale);
+    // last, so nothing after pulls a particle back into a held prop
+    this.solveExternalCollisions(scale);
 
     // Velocity from the constrained move; friction, speed limit, centrifugal push
     const speedLimit = (cfg.inertia.particleLimit ?? -1) * scale;
@@ -1551,8 +1554,7 @@ class PbdParticleSystem {
   /** Body colliders: particles (and, in edge mode, links) pushed out; contacts feed the friction. */
   private solveCollisions(scale: number): void {
     const { cfg, pos, invMass } = this;
-    if (cfg.collision.mode <= 0) return;
-    this.solveExternalCollisions(scale);
+    if (cfg.collision.mode <= 0 || this.colliders.length === 0) return;
     for (const col of this.colliders) {
       if (!col.enabled) continue;
       for (let i = 0; i < this.count; i++) {
@@ -1575,13 +1577,15 @@ class PbdParticleSystem {
     }
   }
 
+  /** the step's rotation axis (the centrifugal push) */
+  private readonly stepAxis = new THREE.Vector3();
   /** This frame's capsules from outside the costume (CostumeCloth.update's extraColliders), world space. */
   external: readonly ExternalCapsuleCollider[] | null = null;
 
   /** Particles pushed out of the external capsules (radius lerped along the segment), as contacts. */
   private solveExternalCollisions(scale: number): void {
     const ext = this.external;
-    if (!ext || ext.length === 0) return;
+    if (!ext || ext.length === 0 || this.cfg.collision.mode <= 0) return;
     const { pos, invMass } = this;
     for (const c of ext) {
       const abx = c.b.x - c.a.x, aby = c.b.y - c.a.y, abz = c.b.z - c.a.z;
