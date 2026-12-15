@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader bac8a45:src/engine/cloth.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 5548e50:src/engine/cloth.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Costume secondary physics for Link! Like! Love Live! models (hair, ribbons, neckties, collars,
  * accessories, and both bone-driven and vertex-mesh skirts).
@@ -711,7 +711,8 @@ class PbdParticleSystem {
   }
   /** Animated rotations on the first frame (center rotation is the fixed particles' turn since). */
   private firstRot: Float32Array | null = null;
-  private initScale = 1;
+  /** the model's world scale when the cloth was built (createCostumeCloth): gravity follows its change since */
+  initScale = 1;
 
   constructor(
     count: number,
@@ -766,7 +767,6 @@ class PbdParticleSystem {
       const a = 1 - t;
       this.depthInvMass[i] = this.invMass[i] === 0 ? 1 / FIXED_MASS : 1 / (1 + a * a * DEPTH_MASS);
     }
-    this.initScale = _vE.setFromMatrixScale(this.hostNode.matrixWorld).x || 1;
   }
 
   /** Teleport check on the component transform; a jump resets the cloth. */
@@ -1597,10 +1597,19 @@ class PbdParticleSystem {
         const t = ab2 > 1e-10 ? Math.max(0, Math.min(1, ((px - c.a.x) * abx + (py - c.a.y) * aby + (pz - c.a.z) * abz) / ab2)) : 0;
         const qx = c.a.x + abx * t, qy = c.a.y + aby * t, qz = c.a.z + abz * t;
         const minR = c.rA + (c.rB - c.rA) * t + this.radiusPerParticle[i] * scale;
-        const dx = px - qx, dy = py - qy, dz = pz - qz;
+        let dx = px - qx, dy = py - qy, dz = pz - qz;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= minR * minR || d2 <= 1e-12) continue;
-        const s = minR / Math.sqrt(d2);
+        if (d2 >= minR * minR) continue;
+        // out on the side the particle started the step on (a fast swing can carry it across the axis), as
+        // collidePoint does against a body collider's previous pose
+        const sx = this.stepStart[o], sy = this.stepStart[o + 1], sz = this.stepStart[o + 2];
+        const ts = ab2 > 1e-10 ? Math.max(0, Math.min(1, ((sx - c.a.x) * abx + (sy - c.a.y) * aby + (sz - c.a.z) * abz) / ab2)) : 0;
+        const ex = sx - (c.a.x + abx * ts), ey = sy - (c.a.y + aby * ts), ez = sz - (c.a.z + abz * ts);
+        const e2 = ex * ex + ey * ey + ez * ez;
+        if (e2 > 1e-12 && (dx * ex + dy * ey + dz * ez < 0 || d2 <= 1e-12)) { dx = ex; dy = ey; dz = ez; }
+        const l2 = dx * dx + dy * dy + dz * dz;
+        if (l2 <= 1e-12) continue;
+        const s = minR / Math.sqrt(l2);
         pos[o] = qx + dx * s; pos[o + 1] = qy + dy * s; pos[o + 2] = qz + dz * s;
         this.contact(i, px, py, pz);
       }
@@ -2049,6 +2058,26 @@ interface TargetMeshBinding {
   boneMats: Float32Array;
 }
 
+/**
+ * A cloth-owned copy of a skirt geometry: a new `position`, everything else (index, normals, UVs, skin, morphs,
+ * groups) shared with the original, which it remembers (`userData.clothRestGeometry`). Disposing it also drops
+ * the shared attributes' GPU buffers, which three re-uploads for the original when it next draws.
+ */
+function clothGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.name = src.name;
+  g.setIndex(src.index);
+  for (const [name, attr] of Object.entries(src.attributes)) g.setAttribute(name, name === "position" ? attr.clone() : attr);
+  g.morphAttributes = src.morphAttributes;
+  g.morphTargetsRelative = src.morphTargetsRelative;
+  for (const gr of src.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
+  g.setDrawRange(src.drawRange.start, src.drawRange.count);
+  g.boundingBox = src.boundingBox?.clone() ?? null;
+  g.boundingSphere = src.boundingSphere?.clone() ?? null;
+  g.userData = { ...src.userData, clothRestGeometry: src };
+  return g;
+}
+
 class MeshClothSim {
   readonly sys: PbdParticleSystem;
   readonly controlBinds: ControlSkinBind[] = [];
@@ -2074,8 +2103,13 @@ class MeshClothSim {
     // Particles: the game's proxy vertices when exported, else the painted selection (1 = Fixed, 2 = Move)
     const restWorld: THREE.Vector3[] = [];
     const attrs: number[] = [];
+    // proxy vertex -> particle; attribute 0 marks an unused vertex, not a particle (as BoneCloth skips them)
+    let proxyMap: Int32Array | null = null;
     if (px) {
-      for (let v = 0; v * 3 + 2 < px.pos.length; v++) {
+      proxyMap = new Int32Array(Math.floor(px.pos.length / 3)).fill(-1);
+      for (let v = 0; v < proxyMap.length; v++) {
+        if (!px.attr[v]) continue;
+        proxyMap[v] = restWorld.length;
         restWorld.push(new THREE.Vector3(px.pos[v * 3], px.pos[v * 3 + 1], px.pos[v * 3 + 2]).applyMatrix4(hostNode.matrixWorld));
         attrs.push(px.attr[v] & 2 ? 2 : 1);
       }
@@ -2124,21 +2158,25 @@ class MeshClothSim {
       }
     };
 
-    if (px) {
+    if (px && proxyMap) {
+      const map = proxyMap;
+      const m = (v: number) => (v >= 0 && v < map.length ? map[v] : -1);
       // The game's links: proxy edges (for edge collisions) and distance neighbours (for local rotations)
       for (let k = 0; k * 2 + 1 < px.edges.length; k++) {
-        const ea = px.edges[k * 2], eb = px.edges[k * 2 + 1];
-        if (ea < n && eb < n) addEdge(ea, eb, distStiff);
+        const ea = m(px.edges[k * 2]), eb = m(px.edges[k * 2 + 1]);
+        if (ea >= 0 && eb >= 0) addEdge(ea, eb, distStiff);
       }
-      for (let v = 0; v < n; v++) {
+      for (let v = 0; v < map.length; v++) {
+        const i = map[v];
+        if (i < 0) continue;
         const pack = px.distance.index[v] ?? 0;
         const cnt = (pack >>> 20) & 0xfff, start = pack & 0xfffff;
         for (let k = 0; k < cnt; k++) {
-          const j = px.distance.data[start + k];
-          if (j < n && j !== v && !adj[v].includes(j)) adj[v].push(j);
+          const j = m(px.distance.data[start + k]);
+          if (j >= 0 && j !== i && !adj[i].includes(j)) adj[i].push(j);
         }
       }
-      this.sys.applyTopology(px, Int32Array.from({ length: n }, (_, i) => i));
+      this.sys.applyTopology(px, map);
     } else {
       // Structural edges from proximity (maxConnectionDistance or local kNN spacing)
       for (let i = 0; i < n; i++) {
@@ -2243,16 +2281,19 @@ class MeshClothSim {
     const vd2 = new Float64Array(n);
     for (const mesh of meshes) {
       mesh.updateMatrixWorld(true);
-      const origGeom = mesh.geometry;
+      // A clone of a costume whose cloth already runs (an insert made with clonePerformer) holds the other's
+      // cloth geometry, deformed: its rest is that geometry's original.
+      const shared = mesh.geometry;
+      const origGeom = (shared.userData.clothRestGeometry as THREE.BufferGeometry | undefined) ?? shared;
       const origAttr = origGeom.getAttribute("position") as THREE.BufferAttribute;
-      // Clone BufferGeometry per instance so clones/inserts never overwrite each other's skirt,
-      // and share the deformed geometry with sibling outline twins so outlines follow the cloth.
-      const clonedGeom = origGeom.clone();
+      // A geometry per instance so clones/inserts never overwrite each other's skirt, shared with sibling
+      // outline twins so outlines follow the cloth; only `position` is written, so only it is copied.
+      const clonedGeom = clothGeometry(origGeom);
       const clonedAttr = clonedGeom.getAttribute("position") as THREE.BufferAttribute;
       const twins: THREE.Mesh[] = [];
       if (mesh.parent) {
         for (const sib of mesh.parent.children) {
-          if (sib !== mesh && (sib as THREE.Mesh).isMesh && (sib as THREE.Mesh).geometry === origGeom) {
+          if (sib !== mesh && (sib as THREE.Mesh).isMesh && (sib as THREE.Mesh).geometry === shared) {
             (sib as THREE.Mesh).geometry = clonedGeom;
             twins.push(sib as THREE.Mesh);
           }
@@ -2461,7 +2502,8 @@ class MeshClothSim {
 
     for (let ti = 0; ti < this.targets.length; ti++) {
       const t = this.targets[ti];
-      if (ti > 0) this.updateBoneMatrices(t);
+      // after BoneClothSim.applyToBones moved its bones: the matrices the GPU skins with, for every target
+      this.updateBoneMatrices(t);
       const bm = t.boneMats;
       const dst = t.posAttr.array as Float32Array;
       const rest = t.restPos;
@@ -2620,9 +2662,10 @@ export function createCostumeCloth(
   }
 
   if (boneSims.length === 0 && meshSims.length === 0) return null;
-  // The pose the costume was built in is the cloth's initial pose
-  for (const b of boneSims) { b.captureAnim(); b.sys.setInitialPose(); }
-  for (const m of meshSims) { m.captureAnim(); m.sys.setInitialPose(); }
+  // The pose the costume was built in is the cloth's initial pose, at the model's scale then
+  const buildScale = _vE.setFromMatrixScale(model.matrixWorld).x || 1;
+  for (const b of boneSims) { b.captureAnim(); b.sys.setInitialPose(); b.sys.initScale = buildScale; }
+  for (const m of meshSims) { m.captureAnim(); m.sys.setInitialPose(); m.sys.initScale = buildScale; }
 
   let needsReset = true;
 

@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader bac8a45:src/engine/castSwap/utjSpringBone.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 5548e50:src/engine/castSwap/utjSpringBone.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 
 /**

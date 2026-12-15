@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader bac8a45:src/live/memberColors.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 5548e50:src/live/memberColors.ts by scripts/sync_hasu.py; don't edit here.
 /** Each member's colour (skeletons, plain look, minimap, the Fes×LIVE browser's filter). */
 export const MEMBER_COLORS: Record<number, string> = {
   1021: "#68be8d", 1022: "#ba2636", 1023: "#e5a1c3",
