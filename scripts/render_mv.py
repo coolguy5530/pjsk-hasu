@@ -91,7 +91,10 @@ def main():
                         "-ss", str(a.start), "-i", mp3, "-map", "0:v", "-map", "1:a",
                         # the JPEGs are BT.601 full range: convert to BT.709 limited and say so (players assume 709 at HD)
                         "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709",
-                        "-color_trc", "bt709", "-c:v", "libx264", "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709", "-preset", "slow", "-crf", str(a.crf), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                        "-color_trc", "bt709", "-c:v", "libx264", "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709", "-preset", "slow", "-crf", str(a.crf), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                        # the dance can outlast the song file (KILLER's fade to black after 107 s): silence past its end,
+                        # and the frames set the length
+                        "-af", "apad", "-shortest",
                         "-movflags", "+faststart", a.out], check=True)
         print(a.out)
     finally:
