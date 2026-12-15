@@ -25,7 +25,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { clipTime, type Track } from "./tracks";
 import type { ArmRig, BonePair, TorsoFrame } from "../transfer";
-import type { ExternalCapsuleCollider } from "../../vendor/hasu/live/cloth";
+import type { ExternalCapsuleCollider } from "../../vendor/hasu/engine/cloth";
 
 /** Held parts of the game's item prefabs by node name, and how they're held (the names uma.cleista.cc lists). */
 const HELD: Record<string, "hand" | "guitar" | "head"> = {

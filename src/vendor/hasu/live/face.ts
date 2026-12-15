@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/live/face.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/live/face.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Faces for the Fes×LIVE viewer: expression crossfades and lip sync from the recording, plus the
  * client-side auto blink the game adds itself (Inspix AutoBlink: 0.1 s close, 0.1 s open).
@@ -194,6 +194,28 @@ export class FaceRig {
   /** The resting face (normal expression, mouth at rest, eyes open), for faces the viewer stops animating. */
   rest() {
     this.apply({ next: -1, last: -1, w: 1 }, REST_MOUTH, 0);
+  }
+
+  /** Apply a specific expression clip key directly with neutral mouth and open eyes (Photo Studio). */
+  applyKey(key: string) {
+    const f = this.face.face[key] ?? this.face.face["expression_normal"];
+    for (const [mesh, i] of this.touched) mesh.morphTargetInfluences![i] = 0;
+    if (f) {
+      for (const [s, v] of Object.entries(f.open)) {
+        if (this.mouthShapes.has(s)) continue;
+        for (const [mesh, i] of this.targets.get(s) ?? []) mesh.morphTargetInfluences![i] = Math.min(1.5, Math.max(0, v / 100));
+      }
+    }
+    const m = this.face.mouth[key] ?? this.face.mouth["expression_normal"];
+    if (m) {
+      m.params.forEach((p, i) => {
+        const lw = REST_MOUTH[LIP_PARAM[p] ?? 5];
+        if (lw <= 0) return;
+        for (const [s, v] of Object.entries(m.clips[i])) {
+          for (const [mesh, idx] of this.targets.get(s) ?? []) mesh.morphTargetInfluences![idx] = Math.min(1.5, Math.max(0, (lw * v) / 100));
+        }
+      });
+    }
   }
 
   apply(expr: { next: number; last: number; w: number }, mouth: Mouth, blink: number) {

@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/live/stageLighting.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/live/stageLighting.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * The venue's baked lighting and the per-segment material changes the live's timelines make
  * (renderers.json, scripts/export_live_lighting.py).

@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/engine/gameToonMaterial.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/engine/gameToonMaterial.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import {
   EYE_FRAG,

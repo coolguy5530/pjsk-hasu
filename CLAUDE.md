@@ -62,7 +62,7 @@ cut (0.5 m / 20° / 5° between frames) holds the earlier frame.
    `uma-retarget.js`; hasu-web-reader's `pjskRetarget.ts` is the same the other way). The hips keep the
    authored formation spot, their offset from it scaled to the member's own hip height.
 3. `hasuPerformer.ts`: after the pose, the game's SubBoneController (twist/helper bones), FaceBonesCopier,
-   and secondary hair/ribbon/skirt cloth physics (vendored `live/cloth.ts` + `engine/castSwap/utjSpringBone.ts`,
+   and secondary hair/ribbon/skirt cloth physics (vendored `engine/cloth.ts`, MagicaCloth 2 on the game's own proxy topology, + `engine/castSwap/utjSpringBone.ts`,
    reading `live/cloth/<id>_cloth.json` from hasu-web-reader's bucket).
    Costumes load like hasu-web-reader's LiveStage (ASTC GLB where supported, UberToon materials).
 4. `faceTransfer.ts`: PJSK face curves → the Hasu face's own controller (FaceRig): lip sync, blink, an

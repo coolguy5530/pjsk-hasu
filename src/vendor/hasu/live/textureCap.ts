@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/live/textureCap.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader bac8a45:src/live/textureCap.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Shrinks costume textures on load (phones): a costume holds about 22 textures, up to six at 2048 px,
  * which is 100–200 MB of decoded RGBA + mipmaps each, and a whole-cast song or a costume change runs
