@@ -69,11 +69,20 @@ def norm(p: str) -> str:
     return "/".join(parts)
 
 
+def main_checkout() -> Path:
+    """This repo's main checkout (a worktree sits elsewhere; hasu-web-reader is next to the main one)."""
+    r = subprocess.run(["git", "-C", str(ROOT), "worktree", "list", "--porcelain"], capture_output=True, text=True)
+    first = r.stdout.splitlines()[0] if r.returncode == 0 and r.stdout else ""
+    return Path(first[len("worktree "):]) if first.startswith("worktree ") else ROOT
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--repo", type=Path, default=ROOT.parent / "hasu-web-reader")
+    ap.add_argument("--repo", type=Path, default=None, help="default: hasu-web-reader next to this repo's main checkout")
     ap.add_argument("--ref", default="origin/main")
     args = ap.parse_args()
+    if args.repo is None:
+        args.repo = main_checkout().parent / "hasu-web-reader"
     commit = subprocess.run(
         ["git", "-C", str(args.repo), "rev-parse", "--short", args.ref], capture_output=True, text=True, check=True
     ).stdout.strip()

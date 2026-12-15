@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader de00712:src/live/segments.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/live/segments.ts by scripts/sync_hasu.py; don't edit here.
 /**
  * Which timeline each stretch of a live plays, for the venue lighting (stageLighting.ts) and the moving
  * lights (dmx.ts). A segment whose timeline is missing from the export (gone from the dump, no stand-in:

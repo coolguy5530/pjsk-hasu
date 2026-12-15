@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader de00712:src/engine/gameToonMaterial.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader ab6e705:src/engine/gameToonMaterial.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import {
   EYE_FRAG,
@@ -167,6 +167,9 @@ export function setToonTime(t: number) {
 let worldMirror: "x" | "z" = "z";
 export function setUnityWorldMirror(axis: "x" | "z") {
   worldMirror = axis;
+}
+export function unityWorldMirror(): "x" | "z" {
+  return worldMirror;
 }
 
 /** Unity world-space vector -> the page's world (see setUnityWorldMirror). */
