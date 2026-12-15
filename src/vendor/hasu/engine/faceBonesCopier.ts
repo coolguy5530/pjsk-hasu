@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/engine/faceBonesCopier.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 9ffde76:src/engine/faceBonesCopier.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 
 /** FaceBonesCopier's fields: {field: [face bone, body bone]} (node names). */

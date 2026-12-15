@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/remoteAssets.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 9ffde76:src/remoteAssets.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import { ASSET_VERSIONS } from "./assetVersions";
 

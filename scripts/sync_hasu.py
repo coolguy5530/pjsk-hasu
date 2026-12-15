@@ -30,7 +30,7 @@ ENTRIES = [
     "src/live/textureCap.ts",
     "src/live/memberColors.ts",
     "src/live/costumePreview.ts",
-    "src/live/cloth.ts",
+    "src/engine/cloth.ts",
     "src/engine/storyMotion.ts",
     "src/engine/subBoneController.ts",
     "src/engine/faceBonesCopier.ts",

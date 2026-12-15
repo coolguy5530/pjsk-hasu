@@ -24,7 +24,7 @@ import { createSubBoneController } from "../vendor/hasu/engine/subBoneController
 import {
   createCostumeCloth, tagGltfOrigNames,
   type CostumeCloth, type CostumeClothJson, type ExternalCapsuleCollider,
-} from "../vendor/hasu/live/cloth";
+} from "../vendor/hasu/engine/cloth";
 import { bindObjectSpace, objectSpaceOf, toonGlobals } from "../vendor/hasu/engine/gameToonMaterial";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { EYE_VERT, UBER_EYE_VERT } from "../vendor/hasu/engine/shaders/uberToonGame";

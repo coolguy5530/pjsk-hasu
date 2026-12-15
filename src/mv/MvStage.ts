@@ -139,7 +139,7 @@ export class MvStage implements LiveStage {
   private plainFloor: THREE.Object3D[] = [];
   /** show the MV's stage (and take its character light) when it has one */
   showStage = true;
-  /** secondary hair, ribbon, and skirt physics (vendored live/cloth.ts) */
+  /** secondary hair, ribbon, and skirt physics (vendored engine/cloth.ts) */
   cloth = true;
   /** set by scripts/capture.mjs so App's rAF loop stands aside during manual capture */
   capturing = false;
@@ -761,7 +761,7 @@ export class MvStage implements LiveStage {
       s.faceDriver?.update(fc ?? null, fe && fc ? clipTimeOf(fe, fc.duration, t) : 0, t);
       s.performer.model.updateMatrixWorld(true);
     }
-    let itemColliders: Map<number, import("../vendor/hasu/live/cloth").ExternalCapsuleCollider[]> | null = null;
+    let itemColliders: Map<number, import("../vendor/hasu/engine/cloth").ExternalCapsuleCollider[]> | null = null;
     if (this.items) {
       // props at the size they were authored for (the PJSK dancer's height), so they line up with the reference
       // rig; the held parts then move onto the member's hands (contact + arm IK), before sub-bones & cloth step

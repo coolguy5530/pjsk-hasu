@@ -1,4 +1,4 @@
-// Vendored from hasu-web-reader 2026-12-snapshot:src/live/costumePreview.ts by scripts/sync_hasu.py; don't edit here.
+// Vendored from hasu-web-reader 9ffde76:src/live/costumePreview.ts by scripts/sync_hasu.py; don't edit here.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { pickStoryMotionClips, playStoryMotion, storyMotionClipList, updateStoryMotion, type MotionHost } from "../engine/storyMotion";
